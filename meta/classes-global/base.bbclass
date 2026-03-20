@@ -95,6 +95,8 @@ def get_lic_checksum_file_list(d):
             bb.fatal(d.getVar('PN') + ": LIC_FILES_CHKSUM contains an invalid URL: " + url)
     return " ".join(filelist)
 
+# [CLS]:在這裏建立 HOSTTOOLS 的 symbolic link ,只管加不管減
+#       ls -al poky.scarthgap/build.rpi/tmp/hosttools
 def setup_hosttools_dir(dest, toolsvar, d, fatal=True):
     tools = d.getVar(toolsvar).split()
     origbbenv = d.getVar("BB_ORIGENV", False)
@@ -248,7 +250,14 @@ def buildcfg_neededvars(d):
     if pesteruser:
         bb.fatal('The following variable(s) were not set: %s\nPlease set them directly, or choose a MACHINE or DISTRO that sets them.' % ', '.join(pesteruser))
 
+# [CLS]: 1. addhandler base_eventhandler (註冊聽眾)
+#        這行指令告訴 BitBake：「我有一個名為 base_eventhandler 的 Python 函式，請把它加入到系統的事件處理隊列中。」
 addhandler base_eventhandler
+# [CLS]:  2. [eventmask] (設定過濾器)
+#        這行定義了這個處理程式 「只想聽哪些訊息」。
+#       * ConfigParsed: 當 local.conf 和 layer.conf 被解析完後（這就是為什麼它能觸發 setup_hosttools_dir！）。
+#       * RecipeParsed: 當一個配方（.bb）被解析完後。
+#       * BuildStarted: 當整個建構任務正式啟動前。
 base_eventhandler[eventmask] = "bb.event.ConfigParsed bb.event.MultiConfigParsed bb.event.BuildStarted bb.event.RecipePreFinalise bb.event.RecipeParsed"
 python base_eventhandler() {
     import bb.runqueue
@@ -262,6 +271,7 @@ python base_eventhandler() {
     # There might be no bb.event.ConfigParsed event if bitbake server is
     # running, so check bb.event.BuildStarted too to make sure ${HOSTTOOLS_DIR}
     # exists.
+    # [CLS]: 只有ConfigParsed&BuildStarted才會觸發HOSTTOOLS, local RecipeParsed不會
     if isinstance(e, bb.event.ConfigParsed) or \
             (isinstance(e, bb.event.BuildStarted) and not os.path.exists(d.getVar('HOSTTOOLS_DIR'))):
         # Works with the line in layer.conf which changes PATH to point here
